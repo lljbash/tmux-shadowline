@@ -23,6 +23,27 @@ if [[ $shadowline_loaded -eq 1 ]]; then
   exit
 fi
 
+shadowline_unicode_only=$(get_tmux_option "@shadowline-unicode-only" 0)
+if [[ $shadowline_unicode_only -eq 0 ]]; then
+  declare -A icon_mapping=(
+    ["pane_left"]=""
+    ["pane_right"]=""
+    ["window_zoomed"]="󰍉"
+    ["window_last"]="󰋚"
+    ["window_activity"]="󰂜"
+    ["window_silence"]="󰟢"
+  )
+else
+  declare -A icon_mapping=(
+    ["pane_left"]="▐"
+    ["pane_right"]="▌"
+    ["window_zoomed"]="Z"
+    ["window_last"]="-"
+    ["window_activity"]="!"
+    ["window_silence"]="~"
+  )
+fi
+
 declare -A color_mapping=(
   ["status_fg"]="#e3e1e4"
   ["status_bg"]="#262626"
@@ -107,40 +128,40 @@ tmux setw -g window-status-current-style ""
 # window list
 tmux setw -g window-status-current-format "\
 #[$(color window_current_id_bg status_bg)]\
-\
+${icon_mapping["pane_left"]}\
 #[$(color2 window_current_id)]\
 #I\
 #[$(color window_current_id_bg window_current_bg)]\
-\
+${icon_mapping["pane_right"]}\
 #[$(color2 window_current)]\
  #W \
 #[$(colorf window_current_zoomed)]\
-#{?window_zoomed_flag,󰍉 ,}\
+#{?window_zoomed_flag,${icon_mapping["window_zoomed"]} ,}\
 #[$(colorf window_current_activity)]\
-#{?window_activity_flag,󰂜 ,}\
+#{?window_activity_flag,${icon_mapping["window_activity"]} ,}\
 #[$(colorf window_current_silence)]\
-#{?window_silence_flag,󰟢 ,}\
+#{?window_silence_flag,${icon_mapping["window_silence"]} ,}\
 #[$(color window_current_bg status_bg)]\
-"
+${icon_mapping["pane_right"]}"
 tmux setw -g window-status-format "\
 #[$(color window_id_bg status_bg)]\
-\
+${icon_mapping["pane_left"]}\
 #[$(color2 window_id)]\
 #I\
 #[$(color window_id_bg window_bg)]\
-\
+${icon_mapping["pane_right"]}\
 #[$(color2 window)]\
  #W \
 #[$(colorf window_zoomed)]\
-#{?window_zoomed_flag,󰍉 ,}\
+#{?window_zoomed_flag,${icon_mapping["window_zoomed"]} ,}\
 #[$(colorf window_last)]\
-#{?window_last_flag,󰋚 ,}\
+#{?window_last_flag,${icon_mapping["window_last"]} ,}\
 #[$(colorf window_activity)]\
-#{?window_activity_flag,󰂜 ,}\
+#{?window_activity_flag,${icon_mapping["window_activity"]} ,}\
 #[$(colorf window_silence)]\
-#{?window_silence_flag,󰟢 ,}\
+#{?window_silence_flag,${icon_mapping["window_silence"]} ,}\
 #[$(color window_bg status_bg)]\
-"
+${icon_mapping["pane_right"]}"
 
 get_plugin() {
   set -eu

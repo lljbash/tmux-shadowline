@@ -3,6 +3,21 @@
 cwd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$cwd/common.sh"
 
+shadowline_unicode_only=$(get_tmux_option "@shadowline-unicode-only" 0)
+if [[ $shadowline_unicode_only -eq 0 ]]; then
+  cpu_icon=""
+  ram_icon=""
+  vram_icon=""
+  net_down_icon="󰇚"
+  net_up_icon="󰕒"
+else
+  cpu_icon="▣"
+  ram_icon="▤"
+  vram_icon="▦"
+  net_down_icon="↓"
+  net_up_icon="↑"
+fi
+
 last_update_ms=$(get_tmux_var "@shadowline-monitor-last-update-ms" "")
 cpu1=$(get_tmux_var "@shadowline-monitor-cpu1" "")
 net1=$(get_tmux_var "@shadowline-monitor-net1" "")
@@ -42,11 +57,11 @@ rx2=$(awk '/RX: / { if($1 == "RX:") {getline; print $1} }' <<<"$net2")
 tx2=$(awk '/TX: / { if($1 == "TX:") {getline; print $1} }' <<<"$net2")
 rx_traffic=$(awk '{print ($2 - $1) / $3 * 1000}' <<<"$rx1 $rx2 $interval_ms")
 tx_traffic=$(awk '{print ($2 - $1) / $3 * 1000}' <<<"$tx1 $tx2 $interval_ms")
-net_traffic=$(printf "󰇚 %s 󰕒 %s" "$(human_readable "$rx_traffic")" "$(human_readable "$tx_traffic")")
+net_traffic=$(printf "$net_down_icon %s $net_up_icon %s" "$(human_readable "$rx_traffic")" "$(human_readable "$tx_traffic")")
 
-printf " %5s   %3s" "$cpu_percentage" "$ram_percentage"
+printf "$cpu_icon %5s  $ram_icon %3s" "$cpu_percentage" "$ram_percentage"
 if [[ -n $vram_percentage ]]; then
-  printf "   %3s" "$vram_percentage"
+  printf "  $vram_icon %3s" "$vram_percentage"
 fi
 if [[ -n $net1 && -n $net2 ]]; then
   printf "  %s" "$net_traffic"
