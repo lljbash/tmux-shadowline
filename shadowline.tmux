@@ -2,210 +2,78 @@
 
 set -euo pipefail
 
+# Manual startup and TPM can both run this file. Claim it once per server.
+if ! tmux set -go @shadowline-loaded 1 2>/dev/null; then
+  [[ $(tmux show -gqv @shadowline-loaded) == 1 ]] && exit 0
+  exit 1
+fi
+
 cwd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$cwd/plugins/common.sh"
-
-## avoid loading shadowline multiple times
-lock="$cwd/shadowline.lock"
-# === atomic test-and-set
-set +e
-if ! mkdir "$lock" 2>/dev/null; then
-  # another instance is running
-  shadowline_loaded=1
+unicode=$(tmux show -gqv @shadowline-unicode-only)
+if [[ $unicode =~ ^[0-9]+$ && $unicode =~ [1-9] ]]; then
+  unicode=1
+  left='▐' right='▌'
+  zoomed='Z' last='-' activity='!' silence='~'
+  session='⧉' host='🖳' clock='◷' calendar='⏍'
 else
-  shadowline_loaded=$(get_tmux_option "@shadowline-loaded" 0)
-  set_tmux_option "@shadowline-loaded" 1
-  rmdir "$lock"
-fi
-set -e
-# ===
-if [[ $shadowline_loaded -eq 1 ]]; then
-  exit
+  unicode=0
+  left='' right=''
+  zoomed='󰍉' last='󰋚' activity='󰂜' silence='󰟢'
+  session='' host='' clock='󰅐' calendar='󰭦'
 fi
 
-shadowline_unicode_only=$(get_tmux_option "@shadowline-unicode-only" 0)
-if [[ $shadowline_unicode_only -eq 0 ]]; then
-  declare -A icon_mapping=(
-    ["pane_left"]=""
-    ["pane_right"]=""
-    ["window_zoomed"]="󰍉"
-    ["window_last"]="󰋚"
-    ["window_activity"]="󰂜"
-    ["window_silence"]="󰟢"
-  )
-else
-  declare -A icon_mapping=(
-    ["pane_left"]="▐"
-    ["pane_right"]="▌"
-    ["window_zoomed"]="Z"
-    ["window_last"]="-"
-    ["window_activity"]="!"
-    ["window_silence"]="~"
-  )
-fi
+status_bg='#262626'
+status_style="fg=#e3e1e4,bg=$status_bg"
 
-declare -A color_mapping=(
-  ["status_fg"]="#e3e1e4"
-  ["status_bg"]="#262626"
-  ["message_fg"]="#e3e1e4"
-  ["message_bg"]="#2f2d2c"
-  ["pane_border"]="#262626"
-  ["pane_active_border"]="#585858"
-  ["window_current_id_fg"]="#eae8ea"
-  ["window_current_id_bg"]="#44413f"
-  ["window_current_fg"]="#e3e1e4"
-  ["window_current_bg"]="#3d3b3a"
-  ["window_id_fg"]="#afa8a3"
-  ["window_id_bg"]="#343230"
-  ["window_fg"]="#918d8a"
-  ["window_bg"]="#2e2c2a"
-  ["window_current_zoomed"]="#6ca0dc"
-  ["window_current_activity"]="#dca96c"
-  ["window_current_silence"]="#dc6c6c"
-  ["window_zoomed"]="#4f708f"
-  ["window_last"]="#4f7d74"
-  ["window_activity"]="#8a6b45"
-  ["window_silence"]="#8a4d4d"
-  ["plugin_session"]="#f1d786"
-  ["plugin_session_prefix"]="#3b82f6"
-  ["plugin_hostname"]="#e8a08f"
-  ["plugin_monitor"]="#79b874"
-  ["plugin_time"]="#f7e26b"
-  ["plugin_date"]="#e3b38c"
-  ["plugin_weather"]="#a2cfe5"
-)
-colorf() {
-  if [[ -z $1 ]]; then
-    >&2 echo "Usage: colorf <color>"
-    return 1
-  fi
-  set -eu
-  local color=${color_mapping["$1"]}
-  echo "fg=$color"
-}
-colorb() {
-  if [[ -z $1 ]]; then
-    >&2 echo "Usage: colorb <color>"
-    return 1
-  fi
-  set -eu
-  local color=${color_mapping["$1"]}
-  echo "bg=$color"
-}
-color() {
-  if [[ -z $1 || -z $2 ]]; then
-    >&2 echo "Usage: color <fg> <bg>"
-    return 1
-  fi
-  set -eu
-  local fg=${color_mapping["$1"]}
-  local bg=${color_mapping["$2"]}
-  echo "fg=$fg,bg=$bg"
-}
-color2() {
-  if [[ -z $1 ]]; then
-    >&2 echo "Usage: color2 <color>"
-    return 1
-  fi
-  set -eu
-  color "${1}_fg" "${1}_bg"
-}
-
-# basic settings
-tmux set -g status-interval 1
-tmux set -g status-justify left
-tmux set -g status-left-length 50
-tmux set -g status-right-length 150
-
-tmux set -g status-style "$(color2 status)"
-tmux set -g message-style "$(color2 message)"
-tmux set -g pane-active-border-style "$(colorf pane_active_border)"
-tmux set -g pane-border-style "$(colorf pane_border)"
-tmux setw -g window-status-activity-style ""
-tmux setw -g window-status-bell-style ""
-tmux setw -g window-status-current-style ""
-
-# window list
-tmux setw -g window-status-current-format "\
-#[$(color window_current_id_bg status_bg)]\
-${icon_mapping["pane_left"]}\
-#[$(color2 window_current_id)]\
-#I\
-#[$(color window_current_id_bg window_current_bg)]\
-${icon_mapping["pane_right"]}\
-#[$(color2 window_current)]\
- #W \
-#[$(colorf window_current_zoomed)]\
-#{?window_zoomed_flag,${icon_mapping["window_zoomed"]} ,}\
-#[$(colorf window_current_activity)]\
-#{?window_activity_flag,${icon_mapping["window_activity"]} ,}\
-#[$(colorf window_current_silence)]\
-#{?window_silence_flag,${icon_mapping["window_silence"]} ,}\
-#[$(color window_current_bg status_bg)]\
-${icon_mapping["pane_right"]}"
-tmux setw -g window-status-format "\
-#[$(color window_id_bg status_bg)]\
-${icon_mapping["pane_left"]}\
-#[$(color2 window_id)]\
-#I\
-#[$(color window_id_bg window_bg)]\
-${icon_mapping["pane_right"]}\
-#[$(color2 window)]\
- #W \
-#[$(colorf window_zoomed)]\
-#{?window_zoomed_flag,${icon_mapping["window_zoomed"]} ,}\
-#[$(colorf window_last)]\
-#{?window_last_flag,${icon_mapping["window_last"]} ,}\
-#[$(colorf window_activity)]\
-#{?window_activity_flag,${icon_mapping["window_activity"]} ,}\
-#[$(colorf window_silence)]\
-#{?window_silence_flag,${icon_mapping["window_silence"]} ,}\
-#[$(color window_bg status_bg)]\
-${icon_mapping["pane_right"]}"
-
-get_plugin() {
-  set -eu
-  if [[ $# -ne 1 ]]; then
-    >&2 echo "Usage: get_plugin_text <name>"
-    return 1
-  fi
-  local plugin_name="$1"
-  local plugin_script
-  local plugin_style
-  plugin_script="#($cwd/plugins/${plugin_name}.sh)"
-  plugin_style="#[$(colorf "plugin_${plugin_name}")]"
-  if [ "$plugin_name" == "session" ]; then
-    plugin_style="$plugin_style#{?client_prefix,#[$(colorb plugin_session_prefix)],}"
-  fi
-  echo "$plugin_style $plugin_script #[$(color2 status)]"
-}
-add_plugin() {
-  set -eu
-  if [[ $# -ne 2 ]]; then
-    >&2 echo "Usage: add_plugin left|right <name>"
-    return 1
-  fi
-  local plugin_place="$1"
-  local plugin_name="$2"
-  local plugin_text
-  plugin_text=$(get_plugin "$plugin_name")
-  if [[ $plugin_place == "left" ]]; then
-    tmux set -ga status-left "$plugin_text"
-  elif [[ $plugin_place == "right" ]]; then
-    tmux set -ga status-right "$plugin_text"
+window_format() {
+  local id_fg id_bg name_fg name_bg zoom_fg activity_fg silence_fg
+  local last_flag=''
+  if [[ $1 == current ]]; then
+    id_fg='#eae8ea' id_bg='#44413f'
+    name_fg='#e3e1e4' name_bg='#3d3b3a'
+    zoom_fg='#6ca0dc' activity_fg='#dca96c' silence_fg='#dc6c6c'
   else
-    >&2 echo "Invalid plugin place: $plugin_place"
-    return 1
+    id_fg='#afa8a3' id_bg='#343230'
+    name_fg='#918d8a' name_bg='#2e2c2a'
+    zoom_fg='#4f708f' activity_fg='#8a6b45' silence_fg='#8a4d4d'
+    last_flag="#[fg=#4f7d74]#{?window_last_flag,$last ,}"
   fi
+
+  printf '%s' \
+    "#[fg=$id_bg,bg=$status_bg]$left#[fg=$id_fg,bg=$id_bg]#I" \
+    "#[fg=$id_bg,bg=$name_bg]$right#[fg=$name_fg,bg=$name_bg] #W " \
+    "#[fg=$zoom_fg]#{?window_zoomed_flag,$zoomed ,}$last_flag" \
+    "#[fg=$activity_fg]#{?window_activity_flag,$activity ,}" \
+    "#[fg=$silence_fg]#{?window_silence_flag,$silence ,}" \
+    "#[fg=$name_bg,bg=$status_bg]$right"
 }
 
-# plugins
-tmux set -g status-left ""
-add_plugin left session
-add_plugin left hostname
-tmux set -ga status-left " "
-tmux set -g status-right " "
-add_plugin right monitor
-add_plugin right time
-add_plugin right date
-# add_plugin right weather
+prefix='#{?client_prefix,#[bg=#3b82f6],}'
+status_left="#[fg=#f1d786]$prefix $session #S #[$status_style]"
+status_left+="#[fg=#e8a08f] $host #{=|20|…:host} #[$status_style] "
+
+# Only the client owning the sampler runs the job. Others display its last line.
+owner='#{@shadowline-sampler}'
+follower="#{&&:$owner,#{!=:$owner,#{client_pid}}}"
+sampler="#(exec '$cwd/plugins/monitor.sh' #{client_pid} $unicode)"
+monitor="#{?$follower,#{SHADOWLINE_MONITOR},$sampler}"
+status_right=" #[fg=#79b874] $monitor #[$status_style]"
+status_right+="#[fg=#f7e26b] $clock %a %I:%M %p #[$status_style]"
+status_right+="#[fg=#e3b38c] $calendar %Y-%m-%d #[$status_style]"
+# status_right+="#[fg=#a2cfe5] #('$cwd/plugins/weather.sh') #[$status_style]"
+
+tmux set -g status-interval 1 \; \
+  set -g status-justify left \; \
+  set -g status-left-length 50 \; \
+  set -g status-right-length 150 \; \
+  set -g status-style "$status_style" \; \
+  set -g message-style 'fg=#e3e1e4,bg=#2f2d2c' \; \
+  set -g pane-active-border-style 'fg=#585858' \; \
+  set -g pane-border-style "fg=$status_bg" \; \
+  setw -g window-status-activity-style '' \; \
+  setw -g window-status-bell-style '' \; \
+  setw -g window-status-current-style '' \; \
+  setw -g window-status-current-format "$(window_format current)" \; \
+  setw -g window-status-format "$(window_format normal)" \; \
+  set -g status-left "$status_left" \; \
+  set -g status-right "$status_right"
